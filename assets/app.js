@@ -3,11 +3,14 @@ let lang="en";
 const t=k=>copy[lang][k]||k;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function ui(en,ar){return lang==="en"?en:ar}
-function architecture(meta){return '<div class="project-architecture"><span class="architecture-caption">'+ui("Solution Architecture · Simplified","تصميم الحل · مخطط مبسط")+'</span><div class="architecture-flow">'+meta[lang].flow.map(n=>'<div class="architecture-node">'+esc(n)+'</div>').join('<span class="architecture-arrow" aria-hidden="true">'+(lang==="en"?"→":"←")+'</span>')+'</div></div>'}
-function achievement(meta){let x=meta[lang];return '<div class="case-evidence">'+(x.metric?'<strong dir="ltr">'+esc(x.metric)+'</strong>':'')+'<span>'+esc(x.result)+'</span></div>'}
-function techChips(tags,max){return '<div class="project-tech">'+tags.slice(0,max).map(tag=>{const found=skillData.find(s=>s[0]===tag)||(tag==="Dynamics 365 Sales"?skillData[0]:null);return '<span class="tech-chip">'+(found&&found[3]?'<img class="tech-logo" src="'+esc(found[3])+'" alt="" loading="lazy" decoding="async">':'')+esc(tag)+'</span>'}).join("")+'</div>'}
-function caseTableRows(items){return items.map(x=>'<div class="case-compare-row"><strong>'+esc(x[0])+'</strong><p>'+esc(x[1])+'</p></div>').join('')}
-function logicalDiagram(d){return '<figure class="logical-diagram"><figcaption><h4>'+esc(d.title)+'</h4><small>'+esc(d.note)+'</small></figcaption><div class="diagram-lanes">'+d.rows.map((row,i)=>'<div class="diagram-lane" style="--nodes:'+row.length+'">'+row.map((n,j)=>'<div class="diagram-node"><strong>'+esc(n[0])+'</strong><small>'+esc(n[1])+'</small></div>'+(j<row.length-1?'<span class="diagram-arrow" aria-hidden="true">'+ui('→','←')+'</span>':'')).join('')+'</div>').join('')+'</div><p class="diagram-caption">'+esc(d.caption)+'</p></figure>'}
+function technicalList(items){
+  const rows=items.map(item=>{
+    const icon=skillData.find(skill=>skill[0]===item.name)?.[3];
+    const logo=icon?'<img class="tech-logo" src="'+esc(icon)+'" alt="" loading="lazy" decoding="async">':'';
+    return '<li><bdi lang="en" dir="ltr" class="tech-chip">'+logo+esc(item.name)+'</bdi><span>'+esc(item[lang])+'</span></li>';
+  });
+  return '<ul class="technical-list" role="list">'+rows.join('')+'</ul>';
+}
 function cvMarkup(){
   const isEn=lang==='en';
   const cv=cvProfile[lang];
@@ -52,67 +55,49 @@ function cvMarkup(){
 
 function appearance(){const actual=themeMode==="system"?(darkMedia.matches?"dark":"light"):themeMode;document.documentElement.dataset.theme=actual;const b=document.getElementById("theme");b.textContent=themeMode==="system"?"◐":themeMode==="light"?"☀":"☾";b.title=t("theme"+themeMode[0].toUpperCase()+themeMode.slice(1));b.setAttribute("aria-label",b.title);document.querySelector('meta[name=theme-color]').content=actual==="dark"?"#151515":"#f7f6f3"}
 function bindImages(root=document){root.querySelectorAll(".client-logo,.tech-logo").forEach(img=>{const fail=()=>{if(img.classList.contains("client-logo"))img.parentElement.hidden=true;else img.hidden=true};img.addEventListener("error",fail,{once:true});if(img.complete&&img.naturalWidth===0)fail()});root.querySelectorAll(".skill-icon img").forEach(img=>{const fail=()=>{img.style.display="none";img.parentElement.classList.add("no-img")};img.addEventListener("error",fail,{once:true});if(img.complete&&img.naturalWidth===0)fail()})}
-function count(){if(counterDone)return;counterDone=true;const el=document.getElementById("counter");if(reduceMedia.matches){el.textContent="10+";return}const start=performance.now();function tick(time){const progress=Math.min((time-start)/1250,1);el.textContent=progress>=1?"10+":Math.floor(10*(1-Math.pow(1-progress,2)));if(progress<1)requestAnimationFrame(tick)}requestAnimationFrame(tick)}
+const projectTotal = 7;
+function count(){
+  if(counterDone) return;
+  const el = document.getElementById("counter");
+  if(!el) return;
+  counterDone = true;
+  const start = performance.now();
+  function tick(time){
+    const progress = Math.max(0, Math.min((time-start)/1250,1));
+    if(reduceMedia.matches || progress === 1){
+      el.textContent = projectTotal + "+";
+      return;
+    }
+    el.textContent = Math.floor(projectTotal * (1-Math.pow(1-progress,2)));
+    requestAnimationFrame(tick);
+  }
+  tick(start);
+}
 function projectStatus(meta){
   const live=meta.status==='live';
   const label=live ? ui('Live in Production','يعمل في الإنتاج') : ui('In Progress','قيد التنفيذ');
   return '<span class="case-status '+(live?'live':'planned')+'"><span>'+esc(label)+'</span></span>';
 }
-function projectFacts(d,meta){
-  const target=meta.expectedGoLive;
-  const facts=[
-    [ui('Start Date','تاريخ البداية'),d.start],
-    [target?ui('Expected Go-Live','التشغيل المتوقع'):ui('Go-Live','التشغيل'),d.end],
-    [target?ui('Planned Duration','المدة المخططة'):ui('Duration','المدة'),d.duration],
-    [ui('Project Team','فريق المشروع'),d.team]
-  ];
-  return facts.map(([label,value],i)=>{
-    const planned=target&&i===1;
-    const text=planned?'<time datetime="'+esc(target)+'">'+esc(value)+'</time>':esc(value);
-    return '<div><small>'+esc(label)+'</small><strong>'+text+'</strong>'+
-      (planned?'<small data-remaining hidden></small>':'')+'</div>';
-  }).join('');
-}
-// Count calendar days to the target. Only a confirmed deployment changes status.
-function remainingLabel(target,now=new Date()){
-  const calendar=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'});
-  const p=Object.fromEntries(calendar.formatToParts(now).map(x=>[x.type,x.value]));
-  const days=(Date.parse(target+'T00:00:00Z')-Date.UTC(+p.year,+p.month-1,+p.day))/86400000;
-  if(!Number.isFinite(days)||days<0)return '';
-  if(days===0)return ui('Target Date Today','الموعد المخطط اليوم');
-  if(days===1)return ui('1 Day Remaining','متبقٍ يوم واحد');
-  const arabic=days===2?'متبقي يومان':'متبقي '+days+(days<=10?' أيام':' يومًا');
-  return ui(days+' Days Remaining',arabic);
-}
-function refreshRemaining(){
-  const note=document.querySelector('#reader:not([hidden]) [data-remaining]');
-  if(!note)return;
-  const text=remainingLabel(note.parentElement.querySelector('time').dateTime);
-  note.textContent=text;
-  note.hidden=!text;
-}
-
-function flagshipMarkup(index){const f=flagshipCases[index],d=f[lang],m=projectPresentation[index];
-  return '<article class="case-detail flagship-detail"><header class="case-hero"><div class="case-hero-top">'+clientIcon(m)+'<span class="case-industry">'+esc(m[lang].industry)+'</span>'+projectStatus(m)+'</div><h1 class="detail-heading">'+esc(d.title)+'</h1><p class="case-lead">'+esc(d.short)+'</p><div class="case-nda">'+esc(ui('Anonymized Case Study · Conceptual architecture','دراسة حالة مجهّلة · معمارية تصورية'))+'</div></header><div class="case-facts">'+projectFacts(d,m)+'</div><section class="case-block"><h2>'+ui('My Role & Delivery Ownership','دوري ومسؤوليات التنفيذ')+'</h2><p>'+esc(d.scope)+'</p><div class="department-label">'+ui('Business Departments','أقسام الأعمال')+'</div><div class="department-list">'+d.departments.map(x=>'<span>'+esc(x)+'</span>').join('')+'</div></section><section class="case-block"><h2>'+ui('Business Challenge','تحديات الأعمال')+'</h2><p>'+esc(d.challenge)+'</p><div class="case-comparison"><div class="case-before"><h5>'+ui('Before','قبل')+'</h5>'+caseTableRows(d.before)+'</div><div class="case-after"><h5>'+ui('After','بعد')+'</h5>'+caseTableRows(d.after)+'</div></div></section><section class="case-block architecture-block"><h2>'+ui('Solution Architecture','معمارية الحل')+'</h2>'+d.diagrams.map(logicalDiagram).join('')+'</section><section class="case-block"><h2>'+ui('Technical Implementation','التنفيذ التقني')+'</h2><ul class="implementation-list">'+d.bullets.map(b=>'<li>'+esc(b)+'</li>').join('')+'</ul></section><section class="case-block impact-section"><h2>'+ui('Business Impact','الأثر على الأعمال')+'</h2><div class="impact-metrics">'+d.metrics.map(x=>'<div><strong>'+esc(x[0])+'</strong><small>'+esc(x[1])+'</small></div>').join('')+'</div><p>'+esc(d.impact)+'</p></section><section class="case-block"><h2>'+ui('Technology Stack','التقنيات المستخدمة')+'</h2>'+techChips(f.tags,f.tags.length)+'</section></article>'}
-const routes=['retails','travel-tourism','visitor-access','property-management','commission-automation'];
+const routes=projects.map(project=>project.route);
 const PDF='A.Elshahawy_CRM_TechnoFunctional_Consultant_CV.pdf';
+const pdfURL=PDF+'?rev=b29da234';
 const projectURL=i=>portable?'#project/'+routes[i]:routes[i]+'.html';
 const homeURL=()=>portable?'#work':'index.html#work';
 const arrow='<svg class="next-arrow" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>';
 const number=i=>String(i+1).padStart(2,'0');
 function clientIcon(meta){
-  const id=projects[projectPresentation.indexOf(meta)].icon;
-  const image={travel:'assets/Travel.svg',property:'assets/Realeste.svg'}[id];
+  const id=meta.icon;
+  const image={legal:'assets/Legal.svg',property:'assets/Realeste.svg'}[id];
   const path=id==='retail'?'M5 8h14l1.3 12.5H3.7ZM9 10V6a3 3 0 0 1 6 0v4':'M2.5 20.5h19M5 20V4h14v16m-9 0v-4h4v4M9 8h1m4 0h1m-6 4h1m4 0h1';
   return `<span class="sector-symbol" aria-hidden="true">${image?'<img src="'+image+'" alt="">':'<svg width="29" height="29" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65"><path d="'+path+'"/></svg>'}</span>`;
 }
 function projectRows(){
-  return `<ul class="case-list">${projectPresentation.map((m,i)=>`<li><a data-route href="${projectURL(i)}">${clientIcon(m)}
+  return `<ul class="case-list">${projects.map((m,i)=>`<li><a data-route href="${projectURL(i)}">${clientIcon(m)}
     <span class="row-name"><span class="row-meta"><span class="row-industry">${esc(m[lang].industry)}</span>${projectStatus(m)}</span><strong>${esc(m[lang].title)}</strong></span>
     <span class="go-case">${arrow}</span></a></li>`).join('')}</ul>`;
 }
 function method(){
-  return `<div class="method-count"><strong id="counter" dir="ltr">10+</strong><span>${esc(t('projectCount'))}<small>${esc(t('countNote'))}</small></span></div>
+  return `<div class="method-count"><strong id="counter" dir="ltr">${projectTotal}+</strong><span>${esc(t('projectCount'))}<small>${esc(t('countNote'))}</small></span></div>
   <h3 class="method-title">${esc(t('flowTitle'))}</h3>
   <ol class="process-list">${approaches.map(a=>`<li><h4>${esc(a[lang][0])}</h4><p>${esc(a[lang][1])}</p></li>`).join('')}</ol>`;
 }
@@ -139,7 +124,7 @@ function jobs(){
       <b dir="auto">${esc(lang==='ar'&&e.companyAr?e.companyAr:e.company)}</b>
       ${i?`<small class="past-period">${esc(lang==='en'?e.date:e.dateAr)}</small>`:`<small class="working-now"><span>${esc(t('currentEmployer'))}<span class="date-separator"> · </span><span class="start-date">${esc(t('currentSince'))}</span></span></small>`}
       <h3>${roleTitle(e[lang].role)}</h3>
-    </div></article>`).join('')+`</div><div class="career-buttons"><a class="primary" href="${PDF}" download="${PDF}">${esc(t('downloadCV'))}</a><a class="ghost" href="${PDF}" data-open="cv">${esc(t('viewCV'))}</a></div>`;
+    </div></article>`).join('')+`</div><div class="career-buttons"><a class="primary" href="${pdfURL}" download="${PDF}">${esc(t('downloadCV'))}</a><a class="ghost" href="${pdfURL}" data-open="cv">${esc(t('viewCV'))}</a></div>`;
 }
 function connect(){
   return `<div class="contact-copy"><h3>${esc(t('closeTitle'))}</h3></div>
@@ -156,19 +141,27 @@ function stops(){
   </section>`).join('');
 }
 function casePage(i){
-  const m=projectPresentation[i], d=m[lang], p=projects[i], item=p[lang], next=(i+1)%projects.length;
-  const content=i<2?flagshipMarkup(i):`<article class="case-detail flagship-detail">
-    <header class="case-hero"><div class="case-hero-top">${clientIcon(m)}<span class="case-industry">${esc(d.industry)}</span>${projectStatus(m)}</div>
-    <h1 class="detail-heading">${esc(d.title)}</h1><p class="case-lead">${esc(item.short)}</p></header>
-    <section class="case-block"><h2>${ui('Business Context & Responsibilities','سياق الأعمال والمسؤوليات')}</h2><p>${esc(item.scope)}</p></section>
-    <section class="case-block"><h2>${ui('Solution Overview','نظرة عامة على الحل')}</h2>${architecture(m)}</section>
-    <section class="case-block"><h2>${ui('Technical Implementation','التنفيذ التقني')}</h2><ul class="implementation-list">${item.bullets.map(b=>'<li>'+esc(b)+'</li>').join('')}</ul></section>
-    <section class="case-block"><h2>${ui('Business Impact','الأثر على الأعمال')}</h2>${achievement(m)}</section>
-    <section class="case-block"><h2>${ui('Technology Stack','التقنيات المستخدمة')}</h2>${techChips(p.tags,p.tags.length)}</section></article>`;
+  const project=projects[i], detail=project[lang], next=(i+1)%projects.length;
+  const impact=project.status==='live'?ui('Business Impact','الأثر على الأعمال'):ui('Project Goal','هدف المشروع');
+  const content=`<article class="case-detail project-summary">
+    <header class="case-hero">
+      <div class="case-hero-top">${clientIcon(project)}<span class="case-industry">${esc(detail.industry)}</span>${projectStatus(project)}</div>
+      <h1 class="detail-heading">${esc(detail.title)}</h1>
+      <p class="case-lead">${esc(detail.intro)}</p>
+    </header>
+    <div class="summary-grid">
+      <section class="summary-role"><h2>${ui('My Contribution','مساهمتي')}</h2>
+        <ul>${detail.contributions.map(point=>'<li>'+esc(point)+'</li>').join('')}</ul>
+      </section>
+      <section class="summary-impact"><h2>${impact}</h2><p>${esc(detail.outcome)}</p></section>
+    </div>
+    <section class="case-block summary-tech"><h2>${ui('Technical Implementation','التنفيذ التقني')}</h2>${technicalList(project.technical)}</section>
+  </article>`;
+
   const back=`<a data-route href="${homeURL()}" class="back-projects">${esc(t('back'))}</a>`;
   return `<div class="case-frame"><div class="case-nav">${back}<span dir="ltr">${number(i)} / ${number(projects.length-1)}</span></div>
     ${content}
-    <nav class="case-switch" aria-label="${esc(t('projects'))}">${back}<a data-route class="next-case" href="${projectURL(next)}"><span><small>${ui('Next Project','المشروع التالي')}</small>${esc(projectPresentation[next][lang].title)}</span>${arrow}</a></nav></div>`;
+    <nav class="case-switch" aria-label="${esc(t('projects'))}">${back}<a data-route class="next-case" href="${projectURL(next)}"><span><small>${ui('Next Project','المشروع التالي')}</small>${esc(projects[next][lang].title)}</span>${arrow}</a></nav></div>`;
 }
 
 const byId=id=>document.getElementById(id);
@@ -289,7 +282,7 @@ function draw(first=false,languageChange=false){
   }
   if(current>=0){
     if(portable || languageChange || lang!=='en') reader.innerHTML=casePage(current);
-    document.title=projectPresentation[current][lang].title+' | '+t('shortName');
+    document.title=projects[current][lang].title+' | '+t('shortName');
   }else{
     document.title=t('shortName')+' | Dynamics 365 CE '+ui('Portfolio','ملف الأعمال');
   }
@@ -305,7 +298,7 @@ function draw(first=false,languageChange=false){
     appearance();
     if(home) bindImages(home);
   }
-  if(current>=0){bindImages(reader);refreshRemaining()}
+  if(current>=0) bindImages(reader);
   fileLinks();
   measure();
   if(portable && (before!==current || first)){
@@ -380,8 +373,7 @@ darkMedia.addEventListener('change',appearance);
 reduceMedia.addEventListener('change',measure);
 addEventListener('scroll',queueFrame,{passive:true});
 addEventListener('resize',measure);
-addEventListener('pageshow',()=>{measure();refreshRemaining()});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshRemaining()});
+addEventListener('pageshow',measure);
 if(portable) addEventListener('hashchange',()=>draw());
 draw(true);
 if('ResizeObserver' in window){
